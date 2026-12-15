@@ -1,0 +1,14 @@
+Notes
+
+TX/OS programs are flat 32-bit binaries with the .TXE extension.
+They are loaded at 0x00020000 and call the kernel through INT 30h.
+See docs/TXE.md in the source tree for the full API.
+
+The filesystem driver supports FAT12, FAT16 and FAT32 with 8.3 names
+only.  Directories are ordinary FAT directories; CD, DIR, MD, COPY, REN
+and DEL all work within them, and COPY copies whole directory trees when
+the source is a directory.
+
+Drive letters are assigned in DOS style: A: is the 1.44 MiB floppy
+(FDC), C: onward are ATA disks and partitions.  DIR A: and COPY between
+A: and C: work directly, and FDISK shows the drive letter for each disk.

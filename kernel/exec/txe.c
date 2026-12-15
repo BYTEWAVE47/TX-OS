@@ -1,0 +1,381 @@
+/*
+ * TX/OS - kernel/exec/txe.c
+ * Flat executable loader and INT 0x30 system services.
+ */
+#include "kernel/exec/txe_loader.h"
+#include "txe.h"
+#include "kernel/fs/fs.h"
+#include "boot/bootinfo.h"
+#include "hal/irq/irq.h"
+#include "hal/console/console.h"
+#include "hal/input/input.h"
+#include "hal/mem/mem.h"
+#include "hal/timer/timer.h"
+#include "config.h"
+#include "kstring.h"
+#include "kprintf.h"
+
+typedef struct txe_handle {
+    fs_file_t file;
+    bool      open;
+} txe_handle_t;
+
+static txe_handle_t handles[TXE_MAX_HANDLES];
+static char args_buffer[TX_SHELL_LINE_MAX];
+static bool active;
+static bool exit_requested;
+static uint8_t exit_code;
+
+/* Assembly entry/exit helpers (txe_entry.S). */
+extern void txe_call_flat(uint32_t entry, uint32_t args, uint32_t stack_top);
+extern void txe_exit_trampoline(void);
+
+static void close_all_handles(void)
+{
+    uint32_t i;
+    for (i = 0; i < TXE_MAX_HANDLES; ++i) {
+        if (handles[i].open) {
+            (void)fs_close(&handles[i].file);
+            handles[i].open = false;
+        }
+    }
+}
+
+static uint32_t read_line(char *buffer, uint32_t capacity)
+{
+    uint32_t length = 0;
+
+    if (!buffer || capacity == 0)
+        return TX_ERR_INVAL;
+    buffer[0] = 0;
+
+    for (;;) {
+        hal_input_event_t ev;
+        if (!hal_input_wait(&ev, HAL_INPUT_WAIT_FOREVER))
+            continue;
+        if (ev.type != HAL_INPUT_KEY)
+            continue;
+
+        if (ev.key == HAL_KEY_ESCAPE)
+            return TX_ERR_CANCEL;
+        if (ev.key != HAL_KEY_NONE)
+            continue;
+
+        if (ev.ch == '\r') {
+            hal_console_putc('\r');
+            hal_console_putc('\n');
+            buffer[length] = 0;
+            return length;
+        }
+        if (ev.ch == '\b') {
+            if (length > 0) {
+                --length;
+                hal_console_putc('\b');
+                hal_console_putc(' ');
+                hal_console_putc('\b');
+            }
+            continue;
+        }
+        if (ev.ch == 0x03)                    /* Ctrl+C */
+            return TX_ERR_CANCEL;
+        if (ev.ch < 0x20 && ev.ch != '\t')
+            continue;
+        if (length + 1 >= capacity) {
+            continue;
+        }
+        buffer[length++] = (char)ev.ch;
+        hal_console_putc((char)ev.ch);
+    }
+}
+
+static uint32_t sys_open(const char *path, uint32_t flags)
+{
+    uint32_t i;
+    if (!path)
+        return TX_ERR_INVAL;
+    for (i = 0; i < TXE_MAX_HANDLES; ++i) {
+        if (!handles[i].open) {
+            int rc = fs_open(path, (uint8_t)flags, &handles[i].file);
+            if (rc != TX_OK)
+                return (uint32_t)rc;
+            handles[i].open = true;
+            return i;
+        }
+    }
+    return TX_ERR_FULL;
+}
+
+static uint32_t sys_read(uint32_t handle, void *buffer, uint32_t count)
+{
+    int rc;
+    if (handle >= TXE_MAX_HANDLES || !handles[handle].open || !buffer)
+        return TX_ERR_INVAL;
+    if (count > 16u * 1024u * 1024u)
+        return TX_ERR_RANGE;
+    rc = fs_read(&handles[handle].file, buffer, count);
+    return (uint32_t)rc;
+}
+
+static uint32_t sys_write(uint32_t handle, const void *buffer, uint32_t count)
+{
+    int rc;
+    if (handle >= TXE_MAX_HANDLES || !handles[handle].open || !buffer)
+        return TX_ERR_INVAL;
+    if (count > 16u * 1024u * 1024u)
+        return TX_ERR_RANGE;
+    rc = fs_write(&handles[handle].file, buffer, count);
+    return (uint32_t)rc;
+}
+
+static void txe_syscall(irq_regs_t *regs)
+{
+    uint8_t function = (uint8_t)((regs->eax >> 8) & 0xFFu);
+
+    if (!active) {
+        regs->eax = (uint32_t)TX_ERR_INVAL;
+        return;
+    }
+
+    /* Interrupt gates clear IF; system calls may block for keyboard input,
+     * so run the service with interrupts enabled.  IRET restores the
+     * caller's original IF value. */
+    hal_irq_enable();
+
+    switch (function) {
+    case TXE_SYS_EXIT:
+        exit_code = (uint8_t)(regs->ebx & 0xFFu);
+        exit_requested = true;
+        close_all_handles();
+        regs->eax = 0;
+        regs->eip = (uint32_t)txe_exit_trampoline;
+        return;
+
+    case TXE_SYS_PUTC:
+        hal_console_putc((char)(regs->ebx & 0xFFu));
+        regs->eax = 0;
+        return;
+
+    case TXE_SYS_WRITE: {
+        const char *text = (const char *)regs->edx;
+        uint32_t count = regs->ecx;
+        uint32_t i;
+        if (!text) {
+            regs->eax = (uint32_t)TX_ERR_INVAL;
+            return;
+        }
+        if (count > 1024u * 1024u)
+            count = 1024u * 1024u;
+        for (i = 0; i < count; ++i) {
+            if (!text[i])
+                break;
+            hal_console_putc(text[i]);
+        }
+        regs->eax = i;
+        return;
+    }
+
+    case TXE_SYS_READLINE:
+        regs->eax = read_line((char *)regs->edx, regs->ecx);
+        return;
+
+    case TXE_SYS_OPEN:
+        regs->eax = sys_open((const char *)regs->edx, regs->ebx);
+        return;
+
+    case TXE_SYS_READ:
+        regs->eax = sys_read(regs->ebx, (void *)regs->edx, regs->ecx);
+        return;
+
+    case TXE_SYS_WRITE_FILE:
+        regs->eax = sys_write(regs->ebx, (const void *)regs->edx, regs->ecx);
+        return;
+
+    case TXE_SYS_CLOSE:
+        if (regs->ebx >= TXE_MAX_HANDLES || !handles[regs->ebx].open) {
+            regs->eax = (uint32_t)TX_ERR_INVAL;
+            return;
+        }
+        regs->eax = (uint32_t)fs_close(&handles[regs->ebx].file);
+        handles[regs->ebx].open = false;
+        return;
+
+    case TXE_SYS_SEEK:
+        if (regs->ebx >= TXE_MAX_HANDLES || !handles[regs->ebx].open) {
+            regs->eax = (uint32_t)TX_ERR_INVAL;
+            return;
+        }
+        regs->eax = (uint32_t)fs_seek(&handles[regs->ebx].file,
+                                      (int32_t)regs->ecx,
+                                      (int)regs->edx);
+        return;
+
+    case TXE_SYS_ARGS:
+        regs->eax = (uint32_t)args_buffer;
+        return;
+
+    case TXE_SYS_GETCWD: {
+        char *buffer = (char *)regs->edx;
+        int rc;
+        if (!buffer || regs->ecx < 4) {
+            regs->eax = (uint32_t)TX_ERR_INVAL;
+            return;
+        }
+        rc = fs_getcwd(buffer, regs->ecx);
+        regs->eax = (uint32_t)rc;
+        return;
+    }
+
+    case TXE_SYS_CHDIR:
+        regs->eax = (uint32_t)fs_chdir((const char *)regs->edx);
+        return;
+
+    case TXE_SYS_STAT: {
+        fs_stat_t st;
+        txe_stat_t *out = (txe_stat_t *)regs->ecx;
+        int rc;
+        if (!out) {
+            regs->eax = (uint32_t)TX_ERR_INVAL;
+            return;
+        }
+        rc = fs_stat((const char *)regs->edx, &st);
+        if (rc == TX_OK) {
+            out->attr = st.attr;
+            out->is_dir = st.is_dir ? 1u : 0u;
+            out->reserved = 0;
+            out->size = st.size;
+            out->first_cluster = st.first_cluster;
+            out->date = st.date;
+            out->time = st.time;
+        }
+        regs->eax = (uint32_t)rc;
+        return;
+    }
+
+    case TXE_SYS_ALLOC:
+        if (regs->ecx > 1024u * 1024u)
+            regs->eax = 0;
+        else
+            regs->eax = (uint32_t)kmalloc(regs->ecx);
+        return;
+
+    case TXE_SYS_FREE:
+        kfree((void *)regs->edx);
+        regs->eax = 0;
+        return;
+
+    case TXE_SYS_VERSION:
+        regs->eax = 1u;                       /* TX/OS 0.5 TXE ABI */
+        return;
+
+    case TXE_SYS_TICKS:
+        regs->eax = hal_timer_ms();
+        return;
+
+    case TXE_SYS_SLEEP:
+        hal_timer_sleep_ms(regs->ecx);
+        regs->eax = 0;
+        return;
+
+    case TXE_SYS_DELETE:
+        regs->eax = (uint32_t)fs_delete((const char *)regs->edx);
+        return;
+
+    case TXE_SYS_RENAME:
+        regs->eax = (uint32_t)fs_rename((const char *)regs->edx,
+                                        (const char *)regs->ecx);
+        return;
+
+    case TXE_SYS_SET_DRIVE:
+        regs->eax = (uint32_t)fs_set_drive((char)(regs->ebx & 0xFFu));
+        return;
+
+    case TXE_SYS_CLEAR:
+        hal_console_clear();
+        regs->eax = 0;
+        return;
+
+    default:
+        regs->eax = (uint32_t)TX_ERR_UNSUPPORTED;
+        return;
+    }
+}
+
+int txe_init(void)
+{
+    int rc = hal_irq_install_vector(0x30, txe_syscall, true);
+    if (rc != TX_OK)
+        return rc;
+    klog("txe", "Flat executable service gate installed at INT 30h");
+    return TX_OK;
+}
+
+bool txe_active(void) { return active; }
+
+int txe_run(const char *path, const char *args)
+{
+    fs_stat_t st;
+    fs_file_t file;
+    uint32_t bytes;
+    uint32_t done = 0;
+    uint32_t stack_top;
+    uint32_t limit;
+    int rc;
+
+    if (!path || !*path)
+        return TX_ERR_INVAL;
+    if (active)
+        return TX_ERR_BUSY;
+
+    rc = fs_stat(path, &st);
+    if (rc != TX_OK)
+        return rc;
+    if (st.is_dir)
+        return TX_ERR_ISDIR;
+    if (st.size == 0)
+        return TX_ERR_EOF;
+
+    /* The stack begins at a 16-byte boundary near TXE_LOAD_END and grows
+     * down through TXE_DEFAULT_STACK bytes.  The image limit must stop at
+     * the stack's lowest address, not merely END - STACK. */
+    stack_top = (TXE_LOAD_END - 16u) & ~15u;
+    limit = stack_top - TXE_DEFAULT_STACK - TXE_LOAD_BASE;
+    if (st.size > limit)
+        return TX_ERR_NOMEM;
+    if (boot_address_in_module(TXE_LOAD_BASE,
+                               TXE_LOAD_END - TXE_LOAD_BASE))
+        return TX_ERR_BUSY;
+
+    rc = fs_open(path, FS_OPEN_READ, &file);
+    if (rc != TX_OK)
+        return rc;
+
+    bytes = st.size;
+    while (done < bytes) {
+        int n = fs_read(&file, (void *)(TXE_LOAD_BASE + done), bytes - done);
+        if (n <= 0) {
+            (void)fs_close(&file);
+            return n < 0 ? n : TX_ERR_EOF;
+        }
+        done += (uint32_t)n;
+    }
+    (void)fs_close(&file);
+
+    kstrncpy(args_buffer, args ? args : "", sizeof(args_buffer) - 1);
+    args_buffer[sizeof(args_buffer) - 1] = 0;
+
+    close_all_handles();
+    kmemset(handles, 0, sizeof(handles));
+    exit_requested = false;
+    exit_code = 0;
+    active = true;
+
+    klog("txe", "Running %s (%u bytes) at %08X", path, st.size,
+         TXE_LOAD_BASE);
+    txe_call_flat(TXE_LOAD_BASE, (uint32_t)args_buffer, stack_top);
+
+    active = false;
+    close_all_handles();
+    if (exit_requested)
+        return (int)exit_code;
+    return TX_OK;
+}
