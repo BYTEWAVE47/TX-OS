@@ -14,9 +14,10 @@ interface.
 ## Status
 
 Version **0.5** (`prerelease`).  Both the 1.44 MiB FAT12 floppy image
-(`dist/txosflop.img`) and the 64 MiB FAT32 hard-disk image (`dist/txos.img`)
+(`dist/TXOSFLOP.IMG`) and the 64 MiB FAT32 hard-disk image (`dist/TXOS.IMG`)
 are built by `tools/build.ps1` and boot in DOSBox-X without editing any
-configuration file.
+configuration file.  The floppy also carries `SETUP.TXE`, which installs
+TX/OS onto a partitioned FAT hard disk.
 
 ## Features
 
@@ -36,10 +37,15 @@ configuration file.
   superfloppy volumes (no partition table), MBR partitions such as TXHD
   images (type `04` at LBA 32), directory creation, recursive directory copy,
   wildcard enumeration, and free-space tracking.
+- `SETUP.TXE` installer on the floppy: copies the source file tree, stage 2
+  (LBA 1-8), the TXK1 header (LBA 9) and the kernel (LBA 10 onward) to an
+  already partitioned FAT12/16/32 hard disk, then writes the MBR boot code
+  while preserving the target partition table.
 - Built-ins: `DIR CD TYPE DEL COPY MD REN CLS VER HELP CALC EDIT FDISK RUN
   MEM REBOOT SHUTDOWN`.
 - `COPY source destination` copies files or whole directory trees; `MD dir`
-  creates a directory; `DIR A:` reports the correct drive and directory.
+  creates a directory; `DIR A:` reports the correct drive and directory;
+  typing `A:` or `C:` alone switches the current drive.
 - `FDISK [disk|drive:]` lists every attached block device with its mapped
   drive letter, shows and edits the partition table, and can create, delete,
   activate, retype and write partitions.  It protects LBA 0-2047 (the TX/OS
@@ -49,8 +55,8 @@ configuration file.
 - Full-screen CP437 editor with insert/delete, scrolling, Save (F2), Save As
   (F4, prefilled dialog), and a dirty-buffer exit prompt.
 - `.TXE` flat executables loaded into conventional memory and serviced by
-  an `INT 0x30` API with file handles, directory operations, allocation,
-  timing and console calls.
+  an `INT 0x30` API with file handles, directory iteration, disk information,
+  raw sector I/O, allocation, timing and console calls.
 - Optional AdLib/OPL2 FM and MPU-401 MIDI output.
 - ACPI RSDP/FADT discovery for S5 shutdown and reset-register reboot.
 - PCI enumeration for USB host controllers; USB HID/storage transport is a
@@ -62,17 +68,76 @@ Double-click one of these launchers in the repository root; each finds
 DOSBox-X automatically (in `C:\DOSBox-X`, next to the launcher, or on
 `PATH`) and passes the needed `-c` commands on the command line:
 
-- `BOOT-FLOPPY.BAT` — mounts `dist\txosflop.img` as a 1.44 MiB floppy and
-  boots `A:`.  The floppy contains `README.TXT`, `HELLO.TXE` and `DOCS\NOTES.TXT`.
-- `BOOT-HDD.BAT` — mounts the floppy as drive 0 and `dist\txos.img` as a
+- `BOOT-FLOPPY.BAT` — mounts `dist\TXOSFLOP.IMG` as a 1.44 MiB floppy and
+  boots `A:`.  The floppy contains `README.TXT`, `HELLO.TXE`, `SETUP.TXE`
+  and `DOCS\NOTES.TXT`.
+- `BOOT-HDD.BAT` — mounts the floppy as `A:` and `dist\TXOS.IMG` as a
   64 MiB hard disk, then boots `C:`.  Both `A:` and `C:` are available.
 
-Manual equivalents:
+Manual equivalents (run from the repository root):
 
 ```
-dosbox-x -c "imgmount 0 dist\txosflop.img -t floppy -fs none" -c "boot A:"
-dosbox-x -c "imgmount 0 dist\txosflop.img -t floppy -fs none" -c "imgmount 2 dist\txos.img -t hdd -fs none" -c "boot C:"
+dosbox-x -c "imgmount a dist\TXOSFLOP.IMG -t floppy" -c "boot A:"
+dosbox-x -c "imgmount a dist\TXOSFLOP.IMG -t floppy" -c "imgmount 2 dist\TXOS.IMG -t hdd -fs none" -c "boot C:"
 ```
+
+Mount the floppy image with `imgmount a ... -t floppy` so TX/OS sees it as
+`A:`.  `mount` is for directories, not disk images.
+
+## Installing to a hard disk (`SETUP.TXE`)
+
+`SETUP.TXE` is on the floppy.  It installs TX/OS to a hard-disk partition that
+is already partitioned (MBR) and formatted with FAT12, FAT16 or FAT32; it does
+not partition or format a disk.  The target partition must start at LBA 205 or
+later for the current kernel (LBA 2048 is standard).  A target image made by
+`tools/make_disk.py` already has a partition table and FAT filesystem.
+
+Boot from the floppy with the target disk attached.  For example:
+
+```
+dosbox-x -c "imgmount a dist\TXOSFLOP.IMG -t floppy" -c "imgmount 2 target.img -t hdd -fs none" -c "boot A:"
+```
+
+Then at the `TX>` prompt:
+
+```
+TX> A:
+TX> SETUP
+```
+
+`SETUP` lists the mounted drives, asks for the target drive, shows the source
+and target, and asks for Y/N confirmation.  To skip the prompts:
+
+```
+TX> SETUP /Y C:
+TX> SETUP /Y C: A:
+```
+
+The syntax is `SETUP [/Y] [target [source]]`.  `source` is optional; TX/OS
+looks for `SETUP.TXE` on `A:`/`B:` first, then the current drive, then the
+remaining mounted drives.  `SETUP /?` shows the usage text.
+
+What SETUP does after confirmation:
+
+1. Recursively copies every file and folder from the source root (for the
+   floppy: `DOCS\NOTES.TXT`, `HELLO.TXE`, `README.TXT` and `SETUP.TXE`) into
+   the target root, creating missing folders and overwriting files.
+2. Copies stage 2 (LBA 1-8), the TXK1 kernel header (LBA 9) and the kernel
+   (LBA 10 onward) from the source disk to the target disk.
+3. Writes the embedded 446-byte hard-disk MBR boot code to target LBA 0,
+   preserving bytes 446-511 (the partition table and `55 AA` signature).
+4. Reads back the MBR and TXK1 header to verify the install.
+
+SETUP refuses a superfloppy target (no partition table), a source and target
+on the same physical disk, a read-only target, or a target partition that
+overlaps the loader area.  To boot the installed disk afterwards:
+
+```
+dosbox-x -c "imgmount 2 target.img -t hdd -fs none" -c "boot C:"
+```
+
+`BOOT-HDD.BAT` boots the bundled `dist\TXOS.IMG`, which already contains the
+same files and can also be reinstalled from the floppy with `SETUP /Y C:`.
 
 ## Building
 
@@ -83,10 +148,13 @@ On Windows with a MinGW-w64 i386 toolchain and Python 3, double-click
 powershell -ExecutionPolicy Bypass -File tools\build.ps1
 ```
 
-The build compiles the bootloader and kernel, then rebuilds **both**
-`dist\txos.img` (64 MiB FAT32, MBR partition type `0C` at LBA 2048) and
-`dist\txosflop.img` (1.44 MiB FAT12 superfloppy) every time, including the
-contents of `build\diskroot` (`README.TXT`, `HELLO.TXE`, `DOCS\NOTES.TXT`).
+The build compiles the bootloader, kernel, `HELLO.TXE` and `SETUP.TXE`, then
+rebuilds **both** `dist\TXOS.IMG` (64 MiB FAT32, MBR partition type `0C` at
+LBA 2048) and `dist\TXOSFLOP.IMG` (1.44 MiB FAT12 superfloppy) every time,
+including the contents of `build\diskroot` (`README.TXT`, `HELLO.TXE`,
+`SETUP.TXE`, `DOCS\NOTES.TXT`).  `SETUP.TXE` is built from `samples\setup.c`
+and `samples\setup_entry.S`; the 446-byte hard-disk MBR code is extracted from
+`stage1.bin` into `setup_stage1.h` by `tools\bin2c.py` at build time.
 `tools\build.ps1` accepts `-Fstype fat16` or `fat32` for the hard-disk image.
 
 ## Source layout
@@ -98,9 +166,13 @@ kernel/         kmain, boot info, shell, applications, executable loader
 hal/            CPU/memory/IRQ/timer/console/input/serial/block/audio/power
 drivers/        VGA, VESA, PS/2, COM, FDC, ATA, OPL, MPU-401, USB, PCI
 fs/fat32/       FAT12/FAT16/FAT32 core, directory layer, on-disk structures
-disk/           Files copied into the floppy/DiskRoot image at build time
-tools/          build.ps1, make_disk.py, image and test helpers
-dist/           Built images: txos.img (HDD) and txosflop.img (floppy)
+disk/           Files copied into the floppy/diskroot image at build time
+samples/        HELLO.TXE and SETUP.TXE sources
+docs/           .TXE API reference (TXE.md)
+tools/          build.ps1, make_disk.py, bin2c.py, image and test helpers
+dist/           Built images: TXOS.IMG (HDD) and TXOSFLOP.IMG (floppy)
+BOOT-*.BAT      Zero-config DOSBox-X launchers
+REBUILD.BAT     Rebuilds the kernel and both images
 ```
 
 ## Using the shell
@@ -108,7 +180,10 @@ dist/           Built images: txos.img (HDD) and txosflop.img (floppy)
 ```
 TX> VER
 TX> DIR
-TX> DIR A:
+TX> A:
+TX> DIR
+TX> TYPE README.TXT
+TX> C:
 TX> TYPE A:\README.TXT
 TX> COPY A:\DOCS C:\DOCS
 TX> COPY A:\HELLO.TXE C:\HELLO.TXE
@@ -120,9 +195,12 @@ TX> CALC
 TX> RUN HELLO arg1 arg2
 TX> FDISK
 TX> FDISK C:
+TX> A:
+TX> SETUP /Y C:
 ```
 
 - Paths use drive letters and backslashes; `/` is accepted as an alias.
+- Typing a drive letter and colon (`A:`, `C:`) switches the current drive.
 - `RUN` and command lookup append `.TXE` when the name has no extension.
 - `COPY dir dest` creates the destination directory and recursively copies
   every file below it; `COPY file existing_dir` copies into that directory.
@@ -143,6 +221,8 @@ TX> FDISK C:
 
 - 8.3 short file names only; VFAT long names are not created or displayed.
 - Newly created files use a fixed timestamp rather than the CMOS clock.
+- There is no `FORMAT`/`mkfs` command; `SETUP` installs onto an existing FAT
+  filesystem and does not create one.
 - USB HID/storage and VESA graphics remain interface stubs.
 - The kernel is a flat single-address-space build with no paging or
   multitasking; `.TXE` programs are flat binaries sharing that address space.

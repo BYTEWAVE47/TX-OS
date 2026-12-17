@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TX/OS &mdash; a DOS-flavoured operating system for x86 PCs</title>
+<meta name="description" content="TX/OS is a self-contained, DOS-flavoured 32-bit text operating system for x86 PCs: its own bootloader, FAT12/16/32 filesystem, floppy and ATA drivers, shell, editor, calculator and FDISK. Boots from a 1.44 MiB floppy image under DOSBox-X with no configuration; SETUP.TXE installs to a FAT hard disk.">
+<meta name="theme-color" content="#2c5f8d">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="TX/OS &mdash; a DOS-flavoured operating system">
+<meta property="og:description" content="A self-contained 32-bit text OS for x86 PCs. Own bootloader, FAT12/16/32, floppy and ATA drivers, shell, editor, calculator and FDISK. Boots from a 1.44 MiB floppy with no configuration; SETUP.TXE installs to a FAT hard disk.">
+<meta property="og:image" content="assets/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TX/OS &mdash; a DOS-flavoured operating system">
+<meta name="twitter:description" content="A self-contained 32-bit text OS for x86 PCs. Own bootloader, FAT12/16/32, floppy and ATA drivers, shell, editor, calculator and FDISK.">
+<meta name="twitter:image" content="assets/img/og-image.png">
+
+<link rel="icon" type="image/png" href="assets/img/favicon.png">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+
+<div class="topbar">
+  <div class="container topbar-inner">
+    <p><strong>TX/OS 0.5</strong> (prerelease) is out &mdash; FAT12/16/32, floppy boot, FDISK with drive letters, SETUP.TXE installer. <a href="#news">What&rsquo;s new</a></p>
+    <ul class="toplinks">
+      <li><a href="https://github.com/BYTEWAVE47/TX-OS">GitHub</a></li>
+      <li><a href="https://github.com/BYTEWAVE47/TX-OS/issues">Issues</a></li>
+      <li><a href="mailto:hello@txos.dev">Contact</a></li>
+    </ul>
+  </div>
+</div>
+
+<header class="masthead">
+  <div class="container masthead-inner">
+    <a class="brand" href="#top" aria-label="TX/OS home">
+      <img src="assets/img/txos-logo.png" alt="TX/OS" width="2172" height="724">
+    </a>
+    <div class="masthead-side">
+      <p class="tagline">A DOS-flavoured operating system for x86 PCs.</p>
+      <a class="btn btn-primary" href="#download">Download 0.5</a>
+    </div>
+  </div>
+</header>
+
+<nav class="mainnav" aria-label="Main navigation">
+  <div class="container">
+    <ul>
+      <li><a class="active" href="#overview">Overview</a></li>
+      <li><a href="#features">Features</a></li>
+      <li><a href="#screenshots">Screenshots</a></li>
+      <li><a href="#developers">Under the hood</a></li>
+      <li><a href="#download">Download</a></li>
+      <li><a href="#news">News</a></li>
+    </ul>
+  </div>
+</nav>
+
+<div class="container page" id="top">
+
+  <section class="spotlight" aria-labelledby="spotlight-title">
+    <div class="spotlight-shot">
+      <div class="shot-frame">
+        <div class="shot-titlebar">
+          <span class="shot-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>TX/OS 0.5 &mdash; boot</span>
+        </div>
+        <div class="terminal terminal-hero" aria-label="TX/OS boot log">
+          <div class="t-line"><span class="t-dim">[ps2]</span> Keyboard ready, mouse ready</div>
+          <div class="t-line"><span class="t-dim">[fdc]</span> A: 1.44 MiB, 2880 sectors, 18 spt, 2 heads</div>
+          <div class="t-line"><span class="t-dim">[ata]</span> ATA0M: 131072 sectors, signature 55AA</div>
+          <div class="t-line"><span class="t-dim">[fs]</span> C: mounted on ATA0M, partition LBA 2048, FAT32</div>
+          <div class="t-line"><span class="t-dim">[fs]</span> A: mounted on FDD0, partition LBA 0, FAT12</div>
+          <div class="t-line"><span class="t-dim">[txe]</span> Flat executable service gate installed at INT 30h</div>
+          <div class="t-line">&nbsp;</div>
+          <div class="t-line t-white">&nbsp;&nbsp;TX/OS &mdash; Text Executive / Operating System</div>
+          <div class="t-line t-white">&nbsp;&nbsp;TX/OS version 0.5 (prerelease)</div>
+          <div class="t-line">&nbsp;</div>
+          <div class="t-line">CPU: GenuineIntel &mdash; 80186-compatible family 6 model 3</div>
+          <div class="t-line">RAM: 66175 KiB usable, heap 4096 KiB</div>
+          <div class="t-line">BLK: 2 disks ATA0M 64MB FDD0 1MB</div>
+          <div class="t-line">COM: VGA text 80x25</div>
+          <div class="t-line">Drives: A: C:&nbsp;&nbsp; Current: C:</div>
+          <div class="t-line">&nbsp;</div>
+          <div class="t-line">Type HELP for the command list.</div>
+          <div class="t-line">&nbsp;</div>
+          <div class="t-line"><span class="t-prompt">TX&gt;</span> <span class="cursor" aria-hidden="true"></span></div>
+        </div>
+      </div>
+      <p class="caption">The complete boot sequence, from BIOS hand-off to the <code>TX&gt;</code> prompt.</p>
+    </div>
+
+    <div class="spotlight-copy">
+      <p class="eyebrow">Version 0.5 &middot; prerelease</p>
+      <h1 id="spotlight-title">Your PC, minus the operating system.</h1>
+      <p class="lead">TX/OS boots from a 1.44&nbsp;MiB floppy into a 32-bit protected-mode text console. No Linux underneath, no GRUB in front, and no configuration file to edit.</p>
+      <p>It brings its own two-stage bootloader, PS/2 keyboard driver, floppy-controller and ATA disk drivers, and a FAT12/16/32 filesystem. Then it hands you a DOS-style shell, a text editor, a calculator and a working partition editor.</p>
+      <ul class="ticks">
+        <li>Boots from floppy or hard disk</li>
+        <li>FAT12, FAT16 and FAT32 read/write</li>
+        <li>DOS drive letters and 8.3 names</li>
+        <li>Zero-config under DOSBox-X</li>
+      </ul>
+      <div class="actions">
+        <a class="btn btn-primary" href="#download">Download 0.5</a>
+        <a class="btn" href="https://github.com/BYTEWAVE47/TX-OS">View source</a>
+      </div>
+      <p class="fineprint">C99 + i386 assembly &middot; MinGW-w64 + Python build &middot; no installer</p>
+    </div>
+  </section>
+
+  <div class="columns">
+    <main id="content">
+
+      <section id="overview">
+        <h2>What is TX/OS?</h2>
+        <p>TX/OS is a small operating system written from scratch for i386-and-later PCs. It boots from a 1.44&nbsp;MiB floppy or a hard-disk image, switches the CPU into 32-bit protected mode, and puts a CP437 text console and a <code>TX&gt;</code> prompt in front of you.</p>
+        <p>There is no host operating system doing the hard work. TX/OS has its own bootloader, its own keyboard and disk drivers, and its own FAT filesystem. Drives use DOS letters, paths use backslashes, and filenames follow the classic 8.3 rule.</p>
+
+        <div class="callout">
+          <strong>No Linux. No GRUB. No config files.</strong> Two batch files, a floppy image and a prompt.
+        </div>
+
+        <h3>Layer by layer</h3>
+        <ol class="stack">
+          <li><span class="stack-num">1</span><strong>BIOS</strong><span>hands over the machine</span></li>
+          <li><span class="stack-num">2</span><strong>Bootloader</strong><span>two stages, floppy or MBR</span></li>
+          <li><span class="stack-num">3</span><strong>Kernel</strong><span>protected mode, INT 0x30 services</span></li>
+          <li><span class="stack-num">4</span><strong>Drivers</strong><span>FDC, ATA PIO, PS/2, VGA, ACPI</span></li>
+          <li><span class="stack-num">5</span><strong>Filesystem</strong><span>FAT12/16/32, 8.3 names</span></li>
+          <li><span class="stack-num">6</span><strong>Shell</strong><span>built-ins, editor, calculator, FDISK</span></li>
+        </ol>
+        <p class="small-note">The whole stack is built around one rule: keep every layer small enough to read in a single sitting.</p>
+      </section>
+
+      <section id="features">
+        <h2>Features</h2>
+        <div class="feature-grid">
+
+          <article class="feature">
+            <div class="ficon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h10l4 4v14H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg>
+            </div>
+            <div>
+              <h3>Boots from a floppy</h3>
+              <p>A complete system fits on a 1.44&nbsp;MiB FAT12 image. Double-click <code>BOOT-FLOPPY.BAT</code>; no config, nothing to compile first. <code>SETUP.TXE</code> on the same floppy installs the system to a partitioned FAT hard disk.</p>
+              <p class="tags"><span class="tag">1.44 MiB</span><span class="tag">zero config</span><span class="tag">SETUP.TXE</span></p>
+            </div>
+          </article>
+
+          <article class="feature">
+            <div class="ficon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v6c0 1.7 3.1 3 7 3s7-1.3 7-3V5"/><path d="M5 11v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>
+            </div>
+            <div>
+              <h3>FAT12, FAT16 and FAT32</h3>
+              <p>Read/write support for all three FAT variants, including superfloppies and MBR-partitioned disks. Directory creation, recursive copy, wildcard listing and free-space tracking are built in.</p>
+              <p class="tags"><span class="tag">read/write</span><span class="tag">8.3 names</span></p>
+            </div>
+          </article>
+
+          <article class="feature">
+            <div class="ficon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+            </div>
+            <div>
+              <h3>Real drivers, not stubs</h3>
+              <p>82077AA floppy controller, ATA PIO (LBA28/LBA48), PS/2 keyboard and mouse, VGA text output, serial fallback, ACPI power control, and optional OPL2 and MPU-401 audio.</p>
+              <p class="tags"><span class="tag">FDC</span><span class="tag">ATA PIO</span><span class="tag">ACPI</span></p>
+            </div>
+          </article>
+
+          <article class="feature">
+            <div class="ficon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M6 9l3 3-3 3M12 15h6"/></svg>
+            </div>
+            <div>
+              <h3>A familiar shell</h3>
+              <p>DOS drive letters, backslash paths, per-drive working directories and case-insensitive 8.3 lookups. <code>DIR CD TYPE COPY MD REN DEL CLS VER HELP MEM REBOOT SHUTDOWN</code>.</p>
+              <p class="tags"><span class="tag">A: to C:</span><span class="tag">built-ins</span></p>
+            </div>
+          </article>
+
+          <article class="feature">
+            <div class="ficon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M9 9v11M13 13h4M13 16h4"/></svg>
+            </div>
+            <div>
+              <h3>FDISK that works</h3>
+              <p>Every attached disk, with its mapped drive letter. Inspect the partition table, then create, delete, activate, retype or write it. LBA 0&ndash;2047 stays reserved for the loader.</p>
+              <p class="tags"><span class="tag">drive letters</span><span class="tag">MBR</span></p>
+            </div>
+          </article>
+
+          <article class="feature">
+            <div class="ficon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 4h8l4 4v12H4V4z"/><path d="M8 12h8M8 16h5M15 4v4h4"/></svg>
+            </div>
+            <div>
+              <h3>.TXE programs</h3>
+              <p>Flat binaries load at <code>0x00020000</code> and call the kernel through <code>INT 0x30</code> for file I/O, directories, memory, timing and console output.</p>
+              <p class="tags"><span class="tag">flat binary</span><span class="tag">INT 0x30</span></p>
+            </div>
+          </article>
+
+          <article class="feature">
+            <div class="ficon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M8 21h8M12 17v4M7 8h10M7 11h6"/></svg>
+            </div>
+            <div>
+              <h3>A console that doesn&rsquo;t strobe</h3>
+              <p>Row-copy scrolling, unchanged-cell skipping, batched cursor updates and incremental repaints in the editor and calculator keep the screen calm.</p>
+              <p class="tags"><span class="tag">VGA text</span><span class="tag">less flicker</span></p>
+            </div>
+          </article>
+
+          <article class="feature">
+            <div class="ficon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
+            </div>
+            <div>
+              <h3>Two ways to boot</h3>
+              <p><code>BOOT-FLOPPY.BAT</code> runs <code>A:</code> alone. <code>BOOT-HDD.BAT</code> boots the 64&nbsp;MiB FAT32 disk as <code>C:</code> with the floppy still mounted as <code>A:</code>, so both drives are available in one session.</p>
+              <p class="tags"><span class="tag">A: only</span><span class="tag">A: + C:</span></p>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <section id="screenshots">
+        <h2>Screenshots</h2>
+        <p class="section-intro">Click any preview to enlarge it. These are rebuilt from actual TX/OS output.</p>
+        <div class="shots">
+
+          <button class="shot" type="button" data-title="TX/OS 0.5 — boot sequence">
+            <span class="shot-screen">
+              <span class="shot-titlebar"><span class="shot-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>BOOT.LOG</span></span>
+              <span class="terminal terminal-mini">
+                <span class="t-line t-dim">[ps2] Keyboard ready</span>
+                <span class="t-line t-dim">[fdc] A: 1.44 MiB, 2880 sectors</span>
+                <span class="t-line t-dim">[ata] ATA0M: 131072 sectors</span>
+                <span class="t-line t-dim">[fs] C: FAT32, 127006 clusters</span>
+                <span class="t-line t-dim">[fs] A: FAT12, 2647 clusters</span>
+                <span class="t-line">&nbsp;</span>
+                <span class="t-line t-white">TX/OS version 0.5 (prerelease)</span>
+                <span class="t-line">CPU: GenuineIntel family 6 model 3</span>
+                <span class="t-line">RAM: 66175 KiB usable</span>
+                <span class="t-line">Drives: A: C:&nbsp; Current: C:</span>
+                <span class="t-line">&nbsp;</span>
+                <span class="t-line"><span class="t-prompt">TX&gt;</span> <span class="cursor"></span></span>
+              </span>
+            </span>
+            <span class="shot-label">Boot sequence</span>
+          </button>
+
+          <button class="shot" type="button" data-title="TX/OS FDISK — disk list and drive letters">
+            <span class="shot-screen">
+              <span class="shot-titlebar"><span class="shot-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>FDISK</span></span>
+              <span class="terminal terminal-mini">
+                <span class="t-line t-white">TX/OS FDISK 0.5</span>
+                <span class="t-line">&nbsp;</span>
+                <span class="t-line">Disk 0: ATA0M&nbsp; 64 MiB&nbsp; Drive: C:</span>
+                <span class="t-line t-dim"> # Boot Type&nbsp; Start&nbsp;&nbsp;&nbsp; Sectors</span>
+                <span class="t-line"> 1&nbsp; *&nbsp;&nbsp; 0C&nbsp;&nbsp;&nbsp; 2048&nbsp;&nbsp;&nbsp; 129024</span>
+                <span class="t-line">&nbsp;</span>
+                <span class="t-line">Disk 1: FDD0&nbsp;&nbsp; 1 MiB&nbsp; Drive: A:</span>
+                <span class="t-line t-dim"> superfloppy &mdash; view only</span>
+                <span class="t-line">&nbsp;</span>
+                <span class="t-line">1 Create&nbsp; 2 Delete&nbsp; 3 Activate</span>
+                <span class="t-line">4 Type&nbsp;&nbsp;&nbsp; 5 Write&nbsp;&nbsp; 6 Select</span>
+                <span class="t-line">&nbsp;</span>
+                <span class="t-line">Choice: <span class="cursor"></span></span>
+              </span>
+            </span>
+            <span class="shot-label">FDISK</span>
+          </button>
+
+          <button class="shot" type="button" data-title="TX/OS shell — DIR A: and file copy">
+            <span class="shot-screen">
+              <span class="shot-titlebar"><span class="shot-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>TX&gt; prompt</span></span>
+              <span class="terminal terminal-mini">
+                <span class="t-line"><span class="t-prompt">TX&gt;</span> dir a:</span>
+                <span class="t-line">&nbsp;Directory of A:\</span>
+                <span class="t-line">&nbsp;</span>
+                <span class="t-line t-dim">Name&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Size&nbsp; Modified</span>
+                <span class="t-line">DOCS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; &lt;DIR&gt; 2026-12-12</span>
+                <span class="t-line">HELLO.TXE&nbsp;&nbsp;&nbsp;&nbsp; 244&nbsp; 2026-12-12</span>
+                <span class="t-line">README.TXT&nbsp;&nbsp;&nbsp; 840&nbsp; 2026-12-15</span>
+                <span class="t-line">&nbsp;</span>
+                <span class="t-line">2 file(s) 1 dir(s)&nbsp; 1084 byte(s)</span>
+                <span class="t-line"><span class="t-prompt">TX&gt;</span> copy a:\docs c:\docs</span>
+                <span class="t-line t-ok">1 file(s) in 1 new dir(s) copied.</span>
+                <span class="t-line"><span class="t-prompt">TX&gt;</span> <span class="cursor"></span></span>
+              </span>
+            </span>
+            <span class="shot-label">Shell &amp; copy</span>
+          </button>
+
+        </div>
+      </section>
+
+      <section id="developers">
+        <h2>Under the hood</h2>
+        <table class="spec-table">
+          <tbody>
+            <tr><th scope="row">CPU</th><td>i386 or later; optional CPUID, TSC, MSR, APIC and SSE reporting</td></tr>
+            <tr><th scope="row">Execution</th><td>32-bit protected mode, flat address space, no paging</td></tr>
+            <tr><th scope="row">Boot</th><td>Two-stage BIOS loader for floppy and MBR hard disks; Multiboot 1 kernel hand-off</td></tr>
+            <tr><th scope="row">Console</th><td>VGA/MDA CP437 text, 80&times;25, with a polled COM1 serial fallback</td></tr>
+            <tr><th scope="row">Storage</th><td>82077AA floppy controller, ATA PIO with LBA28 and LBA48</td></tr>
+            <tr><th scope="row">Filesystem</th><td>FAT12, FAT16 and FAT32; 8.3 short names only</td></tr>
+            <tr><th scope="row">Build</th><td>MinGW-w64 (i386) and Python; images assembled by <code>tools/build.ps1</code></td></tr>
+            <tr><th scope="row">Runtime</th><td>DOSBox-X, or any x86 machine that can boot a floppy or MBR disk</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Build and boot</h3>
+        <div class="codebox">
+          <div class="codebox-title">
+            <span>Command prompt</span>
+            <button class="copy-btn" type="button" data-copy-target="build-code">Copy</button>
+          </div>
+          <pre id="build-code"><code>REM rebuild the kernel and both disk images
+REBUILD.BAT
+
+REM or call the build script directly
+powershell -ExecutionPolicy Bypass -File tools\build.ps1
+
+REM start TX/OS in DOSBox-X
+BOOT-FLOPPY.BAT   &lt;- A: alone
+BOOT-HDD.BAT      &lt;- A: and C: together
+
+REM install from the floppy to a partitioned FAT hard disk
+A:
+SETUP             &lt;- prompts; SETUP /Y C: skips them</code></pre>
+        </div>
+
+        <p><code>SETUP.TXE</code> copies the files, stage 2, TXK1 header and kernel from the floppy, then writes the hard-disk MBR boot code while preserving the target partition table. It works on FAT12, FAT16 and FAT32 targets and refuses superfloppies or a source and target on the same disk.</p>
+
+        <p>Programs are flat <code>.TXE</code> binaries with a small interrupt-based API. There are no relocations, no shared libraries and no dynamic loader to debug. The kernel, bootloader, drivers and filesystem are all in the same source tree, with a documented interface at each layer.</p>
+      </section>
+
+      <section id="news">
+        <h2>News &amp; release notes</h2>
+        <ul class="newslist">
+          <li>
+            <div class="news-date">17 Dec 2026</div>
+            <div class="news-body">
+              <h3>SETUP.TXE and launchers are ready <span class="badge badge-new">New</span></h3>
+              <p>The floppy now carries <code>SETUP.TXE</code>: boot <code>A:</code>, run <code>SETUP</code>, pick a partitioned FAT hard disk, and it copies the files, loader, kernel and MBR code while keeping the partition table. <code>BOOT-FLOPPY.BAT</code>, <code>BOOT-HDD.BAT</code> and <code>REBUILD.BAT</code> are back in the root, and the manual <code>imgmount</code> commands in the README are tested.</p>
+            </div>
+          </li>
+          <li>
+            <div class="news-date">15 Dec 2026</div>
+            <div class="news-body">
+              <h3>TX/OS 0.5 prerelease is out</h3>
+              <p>FAT12/16/32 support, floppy boot alongside hard disks, drive-letter-aware FDISK, recursive directory copy, <code>MD</code>, and a console with much less flicker. This is the first cut we are willing to hand to other people.</p>
+            </div>
+          </li>
+          <li>
+            <div class="news-date">15 Dec 2026</div>
+            <div class="news-body">
+              <h3>ATA disk detection fixed</h3>
+              <p>The controller no longer stalls after probing an empty IDE channel. TXHD-style 16&nbsp;MiB images and the 64&nbsp;MiB FAT32 disk now mount reliably at default DOSBox-X speed.</p>
+            </div>
+          </li>
+          <li>
+            <div class="news-date">15 Dec 2026</div>
+            <div class="news-body">
+              <h3>FDISK gets drive letters</h3>
+              <p>The disk list now shows the DOS drive mapped to each block device, and <code>FDISK C:</code> opens the right disk directly. Creating, deleting, activating, retyping and writing partitions all work; LBA 0&ndash;2047 remains reserved for the TX/OS loader.</p>
+            </div>
+          </li>
+          <li>
+            <div class="news-date">15 Dec 2026</div>
+            <div class="news-body">
+              <h3>Documentation and HELP updated</h3>
+              <p>The README, the floppy&rsquo;s <code>README.TXT</code> and <code>DOCS\NOTES.TXT</code>, and the in-OS help now describe version 0.5, the FAT variants, floppy operation and the new commands.</p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section id="download">
+        <h2>Download TX/OS 0.5</h2>
+        <div class="downloadbox">
+          <div class="downloadbox-head">
+            <span class="downloadbox-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 18v3h16v-3"/></svg>
+            </span>
+            <div>
+              <strong>TX/OS prerelease package</strong>
+              <span>v0.5 &middot; source and disk images</span>
+            </div>
+          </div>
+          <div class="downloadbox-body">
+            <div class="download-main">
+              <p class="dl-version">0.5 <span class="badge badge-orange">prerelease</span></p>
+              <p>Grab the source or the latest images from GitHub. Unpack the archive, double-click <code>BOOT-FLOPPY.BAT</code>, and you are looking at your own <code>TX&gt;</code> prompt a couple of seconds later.</p>
+              <div class="actions">
+                <a class="btn btn-primary btn-large" href="https://github.com/BYTEWAVE47/TX-OS/releases">Download v0.5</a>
+                <a class="btn" href="https://github.com/BYTEWAVE47/TX-OS">View source on GitHub</a>
+              </div>
+              <p class="fineprint">No dependencies, nothing to configure. Boot from the floppy, or run <code>SETUP</code> to install to a FAT hard disk.</p>
+            </div>
+            <div class="download-side">
+              <h3>Two ways to boot</h3>
+              <div class="boot-row">
+                <code>BOOT-FLOPPY.BAT</code>
+                <span>A: alone, 1.44 MiB FAT12</span>
+              </div>
+              <div class="boot-row">
+                <code>BOOT-HDD.BAT</code>
+                <span>A: plus the 64 MiB FAT32 disk</span>
+              </div>
+              <p class="fineprint">Requires DOSBox-X. Images are plain 1.44&nbsp;MiB and MBR disks.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <aside class="sidebar" aria-label="Project information">
+
+      <div class="sidebox">
+        <h2>Latest release</h2>
+        <div class="sidebox-body">
+          <p class="side-version">0.5 <span class="badge badge-orange">prerelease</span></p>
+          <dl class="facts">
+            <dt>Released</dt><dd>15 Dec 2026</dd>
+            <dt>Images</dt><dd>Floppy + HDD</dd>
+            <dt>Filesystem</dt><dd>FAT12/16/32</dd>
+            <dt>Build</dt><dd>C99 + i386 asm</dd>
+          </dl>
+          <a class="btn btn-primary btn-block" href="https://github.com/BYTEWAVE47/TX-OS/releases">Download 0.5</a>
+          <p class="side-note"><a href="#news">Read the release notes &rarr;</a></p>
+        </div>
+      </div>
+
+      <div class="sidebox">
+        <h2>System requirements</h2>
+        <div class="sidebox-body">
+          <ul class="side-list">
+            <li>i386-compatible CPU</li>
+            <li>VGA text display</li>
+            <li>PS/2 keyboard</li>
+            <li>Floppy drive or ATA disk</li>
+            <li>DOSBox-X for the easy path</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebox">
+        <h2>Project links</h2>
+        <div class="sidebox-body">
+          <ul class="linklist">
+            <li><a href="https://github.com/BYTEWAVE47/TX-OS">Source code</a></li>
+            <li><a href="https://github.com/BYTEWAVE47/TX-OS/issues">Issue tracker</a></li>
+            <li><a href="https://github.com/BYTEWAVE47/TX-OS/releases">Releases</a></li>
+            <li><a href="mailto:hello@txos.dev">hello@txos.dev</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebox">
+        <h2>Built with</h2>
+        <div class="sidebox-body">
+          <p class="chips">
+            <span>C99</span><span>i386 asm</span><span>MinGW-w64</span><span>Python</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="sidebox">
+        <h2>This site</h2>
+        <div class="sidebox-body">
+          <p>Hand-written HTML and CSS. No frameworks, no trackers, no cookie banner.</p>
+        </div>
+      </div>
+
+      <div class="sidebox sidebox-cta">
+        <h2>Questions or patches?</h2>
+        <div class="sidebox-body">
+          <p>Bug reports, patches, or just someone else who likes reading interrupt handlers &mdash; write in.</p>
+          <a class="btn btn-block" href="mailto:hello@txos.dev">Email the project</a>
+        </div>
+      </div>
+
+    </aside>
+  </div>
+</div>
+
+<footer class="footer">
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <img src="assets/img/txos-logo-white.png" alt="TX/OS" width="2172" height="724">
+      <p>A self-contained, DOS-flavoured 32-bit text OS for x86 PCs. Built as a hobby system, for the joy of understanding every layer.</p>
+    </div>
+    <div>
+      <h3>Project</h3>
+      <ul>
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#screenshots">Screenshots</a></li>
+        <li><a href="#download">Download</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Resources</h3>
+      <ul>
+        <li><a href="https://github.com/BYTEWAVE47/TX-OS">Source code</a></li>
+        <li><a href="https://github.com/BYTEWAVE47/TX-OS/issues">Issue tracker</a></li>
+        <li><a href="https://github.com/BYTEWAVE47/TX-OS/releases">Release archive</a></li>
+        <li><a href="#developers">Build notes</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Elsewhere</h3>
+      <ul>
+        <li><a href="mailto:hello@txos.dev">hello@txos.dev</a></li>
+        <li><a href="https://github.com/BYTEWAVE47">GitHub profile</a></li>
+        <li><a href="#top">Back to top</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <p>&copy; 2026 TX/OS. Version 0.5 (prerelease). C99 + i386 assembly.</p>
+    <div class="badges" aria-label="Project badges">
+      <span class="badge88">TX/OS<br>0.5</span>
+      <span class="badge88">FAT12<br>16 / 32</span>
+      <span class="badge88">C99 +<br>i386 ASM</span>
+      <span class="badge88">DOSBOX-X<br>READY</span>
+    </div>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" hidden>
+  <div class="lightbox-backdrop" data-close></div>
+  <div class="lightbox-window" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+    <div class="lightbox-titlebar">
+      <span id="lightbox-title">Screenshot</span>
+      <button class="lightbox-close" type="button" data-close aria-label="Close">&times;</button>
+    </div>
+    <div class="lightbox-body" id="lightbox-body"></div>
+  </div>
+</div>
+
+<script src="assets/js/site.js?v=3"></script>
+</body>
+</html>

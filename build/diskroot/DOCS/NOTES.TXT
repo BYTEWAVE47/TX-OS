@@ -2,7 +2,8 @@ Notes
 
 TX/OS programs are flat 32-bit binaries with the .TXE extension.
 They are loaded at 0x00020000 and call the kernel through INT 30h.
-See docs/TXE.md in the source tree for the full API.
+See docs/TXE.md in the source tree for the full API, including the
+directory, disk information and raw sector calls added in 0.5.
 
 The filesystem driver supports FAT12, FAT16 and FAT32 with 8.3 names
 only.  Directories are ordinary FAT directories; CD, DIR, MD, COPY, REN
@@ -11,4 +12,14 @@ the source is a directory.
 
 Drive letters are assigned in DOS style: A: is the 1.44 MiB floppy
 (FDC), C: onward are ATA disks and partitions.  DIR A: and COPY between
-A: and C: work directly, and FDISK shows the drive letter for each disk.
+A: and C: work directly, typing a drive letter and colon switches the
+current drive, and FDISK shows the drive letter for each disk.
+
+SETUP.TXE is on the floppy and installs TX/OS onto a partitioned FAT
+hard disk.  It copies the file tree, stage 2 (LBA 1-8), the TXK1 header
+(LBA 9) and the kernel (LBA 10 onward), then writes the hard-disk MBR
+boot code and keeps the target partition table.  The target partition
+must start after the loader area (LBA 205 or later for this kernel;
+LBA 2048 is standard).  SETUP refuses superfloppies and will not
+partition or format a disk.  Run SETUP for prompts, or SETUP /Y C: to
+install from A: to C: without questions.

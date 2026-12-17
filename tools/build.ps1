@@ -36,10 +36,10 @@ $bootDir = Join-Path $build "boot"
 $sampleDir = Join-Path $build "sample"
 $diskRoot = Join-Path $build "diskroot"
 if (-not $ImagePath) {
-    $ImagePath = Join-Path $root "dist\txos.img"
+    $ImagePath = Join-Path $root "dist\TXOS.IMG"
 }
 if (-not $FloppyPath) {
-    $FloppyPath = Join-Path $root "dist\txosflop.img"
+    $FloppyPath = Join-Path $root "dist\TXOSFLOP.IMG"
 }
 
 function Find-Tool([string]$Name) {
@@ -59,6 +59,11 @@ if ($py) {
 } else {
     $pythonExe = Find-Tool "python"
     $python = @($pythonExe)
+}
+$pythonExe = $python[0]
+$pythonPrefix = @()
+if ($python.Count -gt 1) {
+    $pythonPrefix = $python[1..($python.Count - 1)]
 }
 
 $cflags = @(
@@ -197,6 +202,8 @@ $asmFlags = $cflags | Where-Object { $_ -ne "-std=c99" }
 Invoke-Tool $gcc ($asmFlags + @(
     "-c", (Join-Path $root "samples\hello.S"), "-o", $helloObject
 ))
+# The PE image base is kept small; samples/txe-pe.ld places the flat
+# image at TXE_LOAD_BASE (0x20000) so objcopy emits a compact raw binary.
 Invoke-Tool $ld @(
     "-m", "i386pe", "--image-base", "0x1000", "--disable-reloc-section",
     "-T", (Join-Path $root "samples\txe-pe.ld"),
@@ -204,8 +211,34 @@ Invoke-Tool $ld @(
 )
 Invoke-Tool $objcopy @("-O", "binary", $helloExe, $helloTxe)
 
+# SETUP.TXE is a C .TXE program.  The hard-disk MBR boot code (the first
+# 446 bytes of stage1) is embedded into it at build time.
+$setupHeader = Join-Path $sampleDir "setup_stage1.h"
+Invoke-Tool $pythonExe ($pythonPrefix + @(
+    (Join-Path $root "tools\bin2c.py"),
+    $stage1, $setupHeader, "setup_mbr_code", "--limit", "446"
+))
+$setupObject = Join-Path $sampleDir "setup.o"
+$setupEntryObject = Join-Path $sampleDir "setup_entry.o"
+$setupExe = Join-Path $sampleDir "setup.exe"
+$setupTxe = Join-Path $sampleDir "SETUP.TXE"
+Invoke-Tool $gcc ($cflags + @(
+    "-I", $sampleDir,
+    "-c", (Join-Path $root "samples\setup.c"), "-o", $setupObject
+))
+Invoke-Tool $gcc ($asmFlags + @(
+    "-c", (Join-Path $root "samples\setup_entry.S"), "-o", $setupEntryObject
+))
+Invoke-Tool $ld @(
+    "-m", "i386pe", "--image-base", "0x1000", "--disable-reloc-section",
+    "-T", (Join-Path $root "samples\txe-pe.ld"),
+    "-o", $setupExe, $setupEntryObject, $setupObject
+)
+Invoke-Tool $objcopy @("-O", "binary", $setupExe, $setupTxe)
+
 Copy-Item -Path (Join-Path $root "disk\*") -Destination $diskRoot -Recurse -Force
 Copy-Item -Path $helloTxe -Destination (Join-Path $diskRoot "HELLO.TXE") -Force
+Copy-Item -Path $setupTxe -Destination (Join-Path $diskRoot "SETUP.TXE") -Force
 
 # ---------------------------------------------------------------------------
 # Disk image.
@@ -219,11 +252,6 @@ $imageArguments = @(
     "--size-mb", $SizeMB.ToString(),
     "--fstype", $Fstype
 )
-$pythonExe = $python[0]
-$pythonPrefix = @()
-if ($python.Count -gt 1) {
-    $pythonPrefix = $python[1..($python.Count - 1)]
-}
 Write-Host ("  output: [" + $ImagePath + "]")
 Write-Host ("  image args: " + ($imageArguments -join " "))
 $makeDisk = Join-Path $root "tools\make_disk.py"
@@ -252,4 +280,5 @@ Write-Host ("  stage1: {0} bytes" -f (Get-Item $stage1).Length)
 Write-Host ("  stage1-fat: {0} bytes" -f (Get-Item $stage1Fat).Length)
 Write-Host ("  stage2: {0} bytes" -f (Get-Item $stage2).Length)
 Write-Host ("  HELLO.TXE: {0} bytes" -f (Get-Item $helloTxe).Length)
+Write-Host ("  SETUP.TXE: {0} bytes" -f (Get-Item $setupTxe).Length)
 
