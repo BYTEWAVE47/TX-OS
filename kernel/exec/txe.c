@@ -20,7 +20,13 @@ typedef struct txe_handle {
     bool      open;
 } txe_handle_t;
 
+typedef struct txe_dir_handle {
+    fs_dir_iter_t iter;
+    bool          open;
+} txe_dir_handle_t;
+
 static txe_handle_t handles[TXE_MAX_HANDLES];
+static txe_dir_handle_t dir_handles[TXE_MAX_DIR_HANDLES];
 static char args_buffer[TX_SHELL_LINE_MAX];
 static bool active;
 static bool exit_requested;
@@ -37,6 +43,12 @@ static void close_all_handles(void)
         if (handles[i].open) {
             (void)fs_close(&handles[i].file);
             handles[i].open = false;
+        }
+    }
+    for (i = 0; i < TXE_MAX_DIR_HANDLES; ++i) {
+        if (dir_handles[i].open) {
+            (void)fs_closedir(&dir_handles[i].iter);
+            dir_handles[i].open = false;
         }
     }
 }
@@ -125,6 +137,125 @@ static uint32_t sys_write(uint32_t handle, const void *buffer, uint32_t count)
         return TX_ERR_RANGE;
     rc = fs_write(&handles[handle].file, buffer, count);
     return (uint32_t)rc;
+}
+
+static uint32_t sys_opendir(const char *path)
+{
+    uint32_t i;
+    if (!path)
+        return TX_ERR_INVAL;
+    for (i = 0; i < TXE_MAX_DIR_HANDLES; ++i) {
+        if (!dir_handles[i].open) {
+            int rc = fs_opendir(path, &dir_handles[i].iter);
+            if (rc != TX_OK)
+                return (uint32_t)rc;
+            dir_handles[i].open = true;
+            return i;
+        }
+    }
+    return TX_ERR_FULL;
+}
+
+static uint32_t sys_readdir(uint32_t handle, txe_dirent_t *out)
+{
+    fs_stat_t st;
+    int rc;
+    if (handle >= TXE_MAX_DIR_HANDLES || !dir_handles[handle].open || !out)
+        return TX_ERR_INVAL;
+    rc = fs_readdir(&dir_handles[handle].iter, &st);
+    if (rc == 1) {
+        kmemset(out, 0, sizeof(*out));
+        kstrncpy(out->name, st.name, sizeof(out->name) - 1);
+        out->name[sizeof(out->name) - 1] = 0;
+        out->attr = st.attr;
+        out->is_dir = st.is_dir ? 1u : 0u;
+        out->reserved = 0;
+        out->size = st.size;
+        out->first_cluster = st.first_cluster;
+        out->date = st.date;
+        out->time = st.time;
+        return 1;
+    }
+    return (uint32_t)rc;
+}
+
+static uint32_t sys_closedir(uint32_t handle)
+{
+    int rc;
+    if (handle >= TXE_MAX_DIR_HANDLES || !dir_handles[handle].open)
+        return TX_ERR_INVAL;
+    rc = fs_closedir(&dir_handles[handle].iter);
+    dir_handles[handle].open = false;
+    return (uint32_t)rc;
+}
+
+static bool txe_drive_index(uint32_t letter_raw, uint8_t *index_out)
+{
+    char c = (char)(letter_raw & 0xFFu);
+    if (c >= 'a' && c <= 'z')
+        c = (char)(c - 'a' + 'A');
+    if (c < 'A' || c > 'Z' || !index_out)
+        return false;
+    *index_out = (uint8_t)(c - 'A');
+    return true;
+}
+
+static uint32_t sys_diskinfo(uint32_t letter_raw, txe_disk_info_t *out)
+{
+    uint8_t idx;
+    hal_block_device_t *device = NULL;
+    uint32_t partition_lba = 0;
+    uint32_t device_index = 0xFFFFFFFFu;
+    uint32_t i;
+    uint32_t free_bytes;
+    bool free_known = false;
+    int rc;
+
+    if (!out || !txe_drive_index(letter_raw, &idx))
+        return TX_ERR_INVAL;
+    rc = fs_drive_device(idx, &device, &partition_lba);
+    if (rc != TX_OK)
+        return (uint32_t)rc;
+
+    for (i = 0; i < hal_block_count(); ++i) {
+        if (hal_block_get(i) == device) {
+            device_index = i;
+            break;
+        }
+    }
+    free_bytes = fs_free_bytes(idx, &free_known);
+
+    kmemset(out, 0, sizeof(*out));
+    out->device_index = device_index;
+    out->sector_count = device->sector_count;
+    out->partition_lba = partition_lba;
+    out->sector_size = device->sector_size;
+    out->free_bytes = free_bytes;
+    kstrncpy(out->device, device->name, sizeof(out->device) - 1);
+    out->device[sizeof(out->device) - 1] = 0;
+    out->read_only = device->read_only ? 1u : 0u;
+    out->removable = device->removable ? 1u : 0u;
+    out->free_known = free_known ? 1u : 0u;
+    return TX_OK;
+}
+
+static uint32_t sys_sector_io(uint32_t letter_raw, uint32_t lba, void *buffer,
+                              uint32_t count, bool write)
+{
+    uint8_t idx;
+    hal_block_device_t *device = NULL;
+    int rc;
+
+    if (!buffer || !txe_drive_index(letter_raw, &idx))
+        return TX_ERR_INVAL;
+    if (count == 0 || count > 1024u)
+        return TX_ERR_RANGE;
+    rc = fs_drive_device(idx, &device, NULL);
+    if (rc != TX_OK)
+        return (uint32_t)rc;
+    if (write)
+        return (uint32_t)hal_block_write(device, lba, count, buffer);
+    return (uint32_t)hal_block_read(device, lba, count, buffer);
 }
 
 static void txe_syscall(irq_regs_t *regs)
@@ -294,6 +425,36 @@ static void txe_syscall(irq_regs_t *regs)
         regs->eax = 0;
         return;
 
+    case TXE_SYS_MKDIR:
+        regs->eax = (uint32_t)fs_mkdir((const char *)regs->edx);
+        return;
+
+    case TXE_SYS_OPENDIR:
+        regs->eax = sys_opendir((const char *)regs->edx);
+        return;
+
+    case TXE_SYS_READDIR:
+        regs->eax = sys_readdir(regs->ebx, (txe_dirent_t *)regs->edx);
+        return;
+
+    case TXE_SYS_CLOSEDIR:
+        regs->eax = sys_closedir(regs->ebx);
+        return;
+
+    case TXE_SYS_DISKINFO:
+        regs->eax = sys_diskinfo(regs->ebx, (txe_disk_info_t *)regs->edx);
+        return;
+
+    case TXE_SYS_READ_SECTORS:
+        regs->eax = sys_sector_io(regs->ebx, regs->ecx,
+                                  (void *)regs->edx, regs->esi, false);
+        return;
+
+    case TXE_SYS_WRITE_SECTORS:
+        regs->eax = sys_sector_io(regs->ebx, regs->ecx,
+                                  (void *)regs->edx, regs->esi, true);
+        return;
+
     default:
         regs->eax = (uint32_t)TX_ERR_UNSUPPORTED;
         return;
@@ -365,6 +526,7 @@ int txe_run(const char *path, const char *args)
 
     close_all_handles();
     kmemset(handles, 0, sizeof(handles));
+    kmemset(dir_handles, 0, sizeof(dir_handles));
     exit_requested = false;
     exit_code = 0;
     active = true;

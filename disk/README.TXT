@@ -1,6 +1,6 @@
 TX/OS 0.5 (prerelease) - Text Executive / Operating System
 
-This disk image is a complete TX/OS system: boot code, kernel, and a
+This floppy image is a complete TX/OS system: boot code, kernel, and a
 FAT12 filesystem.  Hard-disk images use FAT16 or FAT32 instead; TX/OS
 reads and writes all three.
 
@@ -13,8 +13,6 @@ Try these commands:
   TYPE NOTES.TXT
   CD \
   RUN HELLO.TXE
-  COPY A:\HELLO.TXE C:\HELLO.TXE
-  COPY A:\DOCS C:\DOCS
   MD TESTDIR
   CALC
   EDIT TEST.TXT
@@ -22,10 +20,29 @@ Try these commands:
   FDISK C:
   HELP
 
+Installing TX/OS on a hard disk:
+  SETUP.TXE is on this floppy.  The target must be an already partitioned
+  and FAT-formatted disk (FAT12, FAT16 or FAT32), such as C:.  Its
+  partition must start at or after LBA 205 (LBA 2048 is standard).
+  Boot from this floppy with the target disk attached, switch to A:,
+  then run:
+    SETUP
+  SETUP lists the mounted drives, asks for the target drive, shows the
+  plan and asks for Y/N confirmation.  To skip the prompts, run:
+    SETUP /Y C:
+    SETUP /Y C: A:
+  SETUP copies the files and folders, stage 2 (LBA 1-8), the TXK1
+  header (LBA 9), the kernel (LBA 10 onward), and writes the hard-disk
+  MBR boot code while preserving the target partition table.  It
+  refuses superfloppy targets and a source/target on the same disk.
+  There is no FORMAT command: prepare a partitioned FAT disk image
+  first, for example with tools/make_disk.py on the host.
+
 Drives use DOS letters: A: is the 1.44 MiB floppy, C: is the first ATA
-disk partition.  FDISK lists every attached disk with its drive letter
-and can create, delete, activate, retype and write partitions; LBA 0-2047
-is reserved for the TX/OS loader area.
+disk partition.  Typing A: or C: alone switches the current drive.
+FDISK lists every attached disk with its drive letter and can create,
+delete, activate, retype and write partitions; LBA 0-2047 is reserved
+for the TX/OS loader area.
 
 HELP lists every built-in command.  File names use the 8.3 form only;
 long names are not supported.

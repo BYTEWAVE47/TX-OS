@@ -34,6 +34,7 @@
 #define TXE_ENTRY_MAGIC 0x54584531u     /* 'T','X','E','1' */
 #define TXE_ENTRY_ADDR  TXE_LOAD_BASE
 #define TXE_MAX_HANDLES TXE_IO_HANDLES
+#define TXE_MAX_DIR_HANDLES 4u
 
 /* Open flags (match the kernel FS flags). */
 #define TXE_OPEN_READ     0x01u
@@ -69,7 +70,17 @@ enum txe_syscall {
     TXE_SYS_DELETE     = 0x12,  /* EDX = path */
     TXE_SYS_RENAME     = 0x13,  /* EDX = path, ECX = new 8.3 name */
     TXE_SYS_SET_DRIVE  = 0x14,  /* BL = drive letter ('C') */
-    TXE_SYS_CLEAR      = 0x15   /* clear the screen */
+    TXE_SYS_CLEAR      = 0x15,  /* clear the screen */
+    TXE_SYS_MKDIR      = 0x16,  /* EDX = path */
+    TXE_SYS_OPENDIR    = 0x17,  /* EDX = path; EAX = dir handle */
+    TXE_SYS_READDIR    = 0x18,  /* EBX = handle, EDX = txe_dirent_t *;
+                                 * EAX = 1 entry, 0 end, or negative error */
+    TXE_SYS_CLOSEDIR   = 0x19,  /* EBX = dir handle */
+    TXE_SYS_DISKINFO   = 0x1A,  /* BL = drive letter, EDX = txe_disk_info_t * */
+    TXE_SYS_READ_SECTORS  = 0x1B, /* BL = drive letter, ECX = LBA,
+                                   * EDX = buffer, ESI = sector count */
+    TXE_SYS_WRITE_SECTORS = 0x1C  /* BL = drive letter, ECX = LBA,
+                                   * EDX = buffer, ESI = sector count */
 };
 
 typedef struct txe_stat {
@@ -81,5 +92,29 @@ typedef struct txe_stat {
     uint16_t date;
     uint16_t time;
 } txe_stat_t;
+
+typedef struct txe_dirent {
+    char     name[16];
+    uint8_t  attr;
+    uint8_t  is_dir;
+    uint16_t reserved;
+    uint32_t size;
+    uint32_t first_cluster;
+    uint16_t date;
+    uint16_t time;
+} txe_dirent_t;
+
+typedef struct txe_disk_info {
+    uint32_t device_index;
+    uint32_t sector_count;
+    uint32_t partition_lba;
+    uint32_t sector_size;
+    uint32_t free_bytes;
+    char     device[16];
+    uint8_t  read_only;
+    uint8_t  removable;
+    uint8_t  free_known;
+    uint8_t  reserved;
+} txe_disk_info_t;
 
 #endif /* TXOS_TXE_H */

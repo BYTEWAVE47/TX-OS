@@ -298,6 +298,8 @@ int shell_cmd_help(int argc, char **argv)
             "the extension is optional.\r\n");
     kprintf("Paths use drive letters and backslashes, e.g. C:\\BIN\\EDIT.TXE."
             "\r\n");
+    kprintf("Type a drive letter and colon (A:, C:) to switch the current "
+            "drive.\r\n");
     return TX_OK;
 }
 
@@ -420,6 +422,17 @@ void shell_run(void)
         argc = tokenize(kstrtrim(line), argv, SHELL_MAX_ARGS);
         if (argc == 0)
             continue;
+
+        /* DOS-style drive switch: typing "A:" or "C:" changes the current
+         * drive instead of being looked up as a program name. */
+        if (argc == 1 && argv[0][1] == ':' && argv[0][2] == 0 &&
+            ((argv[0][0] >= 'A' && argv[0][0] <= 'Z') ||
+             (argv[0][0] >= 'a' && argv[0][0] <= 'z'))) {
+            int rc = fs_set_drive(argv[0][0]);
+            if (rc != TX_OK)
+                shell_print_error(argv[0], rc);
+            continue;
+        }
 
         cmd = find_command(argv[0]);
         if (cmd) {
