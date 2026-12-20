@@ -13,11 +13,10 @@ interface.
 
 ## Status
 
-Version **0.5** (`prerelease`).  Both the 1.44 MiB FAT12 floppy image
-(`dist/TXOSFLOP.IMG`) and the 64 MiB FAT32 hard-disk image (`dist/TXOS.IMG`)
-are built by `tools/build.ps1` and boot in DOSBox-X without editing any
+Version **0.5** (`prerelease`). The 1.44 MiB FAT12 floppy image (`dist/TXOS.IMG`)
+is built by `tools/build.ps1`and boot in DOSBox-X without editing any
 configuration file.  The floppy also carries `SETUP.TXE`, which installs
-TX/OS onto a partitioned FAT hard disk.
+TX/OS onto any partitioned FAT hard disk.
 
 ## Features
 
@@ -64,21 +63,19 @@ TX/OS onto a partitioned FAT hard disk.
 
 ## Booting (no config editing needed)
 
-Double-click one of these launchers in the repository root; each finds
+Double-click this launcher in the repository root; it finds
 DOSBox-X automatically (in `C:\DOSBox-X`, next to the launcher, or on
 `PATH`) and passes the needed `-c` commands on the command line:
 
-- `BOOT-FLOPPY.BAT` — mounts `dist\TXOSFLOP.IMG` as a 1.44 MiB floppy and
+- `BOOT-FLOPPY.BAT` — mounts `dist\TXOS.IMG` as a 1.44 MiB floppy and
   boots `A:`.  The floppy contains `README.TXT`, `HELLO.TXE`, `SETUP.TXE`
   and `DOCS\NOTES.TXT`.
-- `BOOT-HDD.BAT` — mounts the floppy as `A:` and `dist\TXOS.IMG` as a
-  64 MiB hard disk, then boots `C:`.  Both `A:` and `C:` are available.
 
 Manual equivalents (run from the repository root):
 
 ```
-dosbox-x -c "imgmount a dist\TXOSFLOP.IMG -t floppy" -c "boot A:"
-dosbox-x -c "imgmount a dist\TXOSFLOP.IMG -t floppy" -c "imgmount 2 dist\TXOS.IMG -t hdd -fs none" -c "boot C:"
+dosbox-x -c "imgmount a dist\TXOS.IMG -t floppy" -c "boot A:"
+
 ```
 
 Mount the floppy image with `imgmount a ... -t floppy` so TX/OS sees it as
@@ -148,14 +145,7 @@ On Windows with a MinGW-w64 i386 toolchain and Python 3, double-click
 powershell -ExecutionPolicy Bypass -File tools\build.ps1
 ```
 
-The build compiles the bootloader, kernel, `HELLO.TXE` and `SETUP.TXE`, then
-rebuilds **both** `dist\TXOS.IMG` (64 MiB FAT32, MBR partition type `0C` at
-LBA 2048) and `dist\TXOSFLOP.IMG` (1.44 MiB FAT12 superfloppy) every time,
-including the contents of `build\diskroot` (`README.TXT`, `HELLO.TXE`,
-`SETUP.TXE`, `DOCS\NOTES.TXT`).  `SETUP.TXE` is built from `samples\setup.c`
-and `samples\setup_entry.S`; the 446-byte hard-disk MBR code is extracted from
-`stage1.bin` into `setup_stage1.h` by `tools\bin2c.py` at build time.
-`tools\build.ps1` accepts `-Fstype fat16` or `fat32` for the hard-disk image.
+
 
 ## Source layout
 
