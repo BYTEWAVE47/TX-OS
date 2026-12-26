@@ -158,7 +158,7 @@ overlaps the loader area.  To boot the installed disk afterwards:
 dosbox-x -c "imgmount 2 target.img -t hdd -fs none" -c "boot C:"
 ```
 
-`BOOT-HDD.BAT` boots the bundled `dist\TXOS.IMG`, which already contains the
+`BOOT-HDD.BAT` boots the non-bundled `dist\TXOS.IMG`, which already contains the
 same files and can also be reinstalled from the floppy with `SETUP /Y C:`.
 
 ## Building
